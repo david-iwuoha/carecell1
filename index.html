@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CareCell Clinician Portal: Report Access</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Light Gray Background */
+        }
+        .app-color {
+            background-color: #b91c1c; /* Deep Red/Crisis Color */
+        }
+        .text-app-color {
+            color: #b91c1c;
+        }
+        .border-app-color {
+            border-color: #b91c1c;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container Card -->
+    <div class="w-full max-w-4xl bg-white rounded-xl shadow-2xl overflow-hidden">
+        
+        <!-- Header -->
+        <header class="app-color p-6 text-white flex items-center justify-between">
+            <div class="flex items-center">
+                <i class="fa-solid fa-square-poll-vertical text-3xl mr-3"></i>
+                <h1 class="text-3xl font-bold">CareCell Clinician Portal</h1>
+            </div>
+            <div class="text-sm font-light">LCCM - Longitudinal Care & Cure Management</div>
+        </header>
+
+        <!-- Link Input Section -->
+        <section class="p-6 border-b border-gray-200">
+            <h2 class="text-xl font-semibold mb-3 text-gray-700">Access Patient Health Report</h2>
+            <p class="text-sm text-gray-500 mb-4">Paste the unique, secure link (via SMS/QR code) to instantly pull the patient's complete CareCell record.</p>
+            
+            <div class="flex space-x-3">
+                <input type="text" id="reportLinkInput" 
+                       class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#b91c1c] focus:border-[#b91c1c] text-sm"
+                       placeholder="e.g., https://carecell.app/report/487391-SCD-SS">
+                <button id="fetchReportButton"
+                        class="app-color text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-800 transition duration-150 shadow-md flex items-center">
+                    <i class="fa-solid fa-magnifying-glass mr-2"></i> Fetch Report
+                </button>
+            </div>
+            <p id="errorMessage" class="text-red-600 text-sm mt-2 hidden">Invalid or malformed link. Please ensure the link is correct.</p>
+            <p id="demoMessage" class="text-green-600 text-sm mt-2 hidden">Demo data loaded successfully for Patient ID: <span id="demoPatientId" class="font-bold"></span>.</p>
+        </section>
+
+        <!-- Report Display Section -->
+        <section class="p-6">
+            <div id="reportDisplay" class="hidden">
+                <div class="flex justify-between items-center pb-3 mb-4 border-b border-gray-300">
+                    <h3 class="text-2xl font-bold text-app-color">Patient Record: <span id="patientName"></span></h3>
+                    <span class="text-xs font-medium text-gray-500">Last Updated: <span id="lastUpdated"></span></span>
+                </div>
+
+                <!-- Summary Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div class="p-4 bg-red-50 rounded-lg border-l-4 border-[#b91c1c]">
+                        <p class="text-sm text-gray-600">SCD Status</p>
+                        <p id="scdStatus" class="text-xl font-bold text-gray-900"></p>
+                    </div>
+                    <div class="p-4 bg-blue-50 rounded-lg border-l-4 border-blue-600">
+                        <p class="text-sm text-gray-600">Age</p>
+                        <p id="patientAge" class="text-xl font-bold text-gray-900"></p>
+                    </div>
+                    <div class="p-4 bg-green-50 rounded-lg border-l-4 border-green-600">
+                        <p class="text-sm text-gray-600">BMT Eligibility</p>
+                        <p id="bmtEligibility" class="text-xl font-bold text-gray-900"></p>
+                    </div>
+                </div>
+
+                <!-- Longitudinal Events -->
+                <h4 class="text-xl font-semibold mb-4 text-gray-700 flex items-center">
+                    <i class="fa-solid fa-timeline mr-2"></i> Clinical Timeline
+                </h4>
+                <div id="timelineContainer" class="space-y-4">
+                    <!-- Timeline items will be injected here -->
+                </div>
+            </div>
+
+            <!-- Initial State / Placeholder -->
+            <div id="initialState" class="text-center py-16 text-gray-500">
+                <i class="fa-solid fa-link text-6xl mb-4 text-gray-300"></i>
+                <p class="text-lg">Waiting for a valid CareCell Patient Report Link.</p>
+                <p class="text-sm mt-1">Try the demo link: **https://carecell.app/report/487391-SCD-SS**</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const linkInput = document.getElementById('reportLinkInput');
+            const fetchButton = document.getElementById('fetchReportButton');
+            const reportDisplay = document.getElementById('reportDisplay');
+            const initialState = document.getElementById('initialState');
+            const errorMessage = document.getElementById('errorMessage');
+            const demoMessage = document.getElementById('demoMessage');
+            const demoPatientId = document.getElementById('demoPatientId');
+            const timelineContainer = document.getElementById('timelineContainer');
+            
+            // --- MOCK DATABASE ---
+            const MOCK_DATA = {
+                '487391-SCD-SS': {
+                    name: 'Baby Ada O.',
+                    age: '8 months',
+                    status: 'Sickle Cell Anemia (SS)',
+                    bmt: 'High-Potential Match (Sibling Donor AA)',
+                    lastUpdated: '2025-12-11 14:30:00',
+                    timeline: [
+                        { icon: 'fa-solid fa-heart-pulse', date: '2025-12-11', title: 'ACS Prophylaxis Alert', detail: 'RAMM detected sustained elevated respiratory rate. Preventative care initiated. Crisis averted.', type: 'alert' },
+                        { icon: 'fa-solid fa-vial', date: '2025-11-28', title: 'Hematology Panel (Baseline)', detail: 'HbF 15.2%, Hb 7.8 g/dL. Stable.', type: 'lab' },
+                        { icon: 'fa-solid fa-dna', date: '2025-11-29', title: 'NSCDIR BMT Referral Triggered', detail: 'Genetic markers confirmed sibling AA match (8/10 HLA). BMT package auto-generated.', type: 'cure' },
+                        { icon: 'fa-solid fa-child', date: '2025-04-01', title: 'Newborn Screening Positive', detail: 'Initial diagnosis confirmed at 4 weeks.', type: 'diagnosis' }
+                    ]
+                }
+            };
+
+            const getColor = (type) => {
+                switch (type) {
+                    case 'alert': return 'bg-red-500 border-red-500';
+                    case 'cure': return 'bg-green-600 border-green-600';
+                    case 'lab': return 'bg-blue-500 border-blue-500';
+                    case 'diagnosis': return 'bg-yellow-500 border-yellow-500';
+                    default: return 'bg-gray-400 border-gray-400';
+                }
+            };
+            
+            // --- RENDER FUNCTION ---
+            const renderTimeline = (timeline) => {
+                timelineContainer.innerHTML = timeline.map(item => `
+                    <div class="flex items-start p-4 bg-white rounded-lg shadow-sm border border-gray-100 transition duration-150 hover:shadow-md">
+                        <div class="w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-full ${getColor(item.type)} text-white mr-4">
+                            <i class="${item.icon} text-lg"></i>
+                        </div>
+                        <div class="flex-grow">
+                            <div class="flex justify-between items-center">
+                                <h5 class="text-base font-semibold text-gray-800">${item.title}</h5>
+                                <span class="text-xs text-gray-500">${item.date}</span>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-1">${item.detail}</p>
+                        </div>
+                    </div>
+                `).join('');
+            };
+
+            // --- FETCH SIMULATION FUNCTION ---
+            const simulateFetch = (patientId) => {
+                return new Promise((resolve, reject) => {
+                    // Simulate network delay
+                    setTimeout(() => {
+                        const data = MOCK_DATA[patientId];
+                        if (data) {
+                            resolve(data);
+                        } else {
+                            reject(new Error("Patient ID not found."));
+                        }
+                    }, 500); 
+                });
+            };
+
+            // --- EVENT HANDLER ---
+            fetchButton.addEventListener('click', async () => {
+                const link = linkInput.value.trim();
+                errorMessage.classList.add('hidden');
+                demoMessage.classList.add('hidden');
+                
+                // Validate link format and extract ID
+                const match = link.match(/carecell\.app\/report\/(.+)/i);
+                if (!match || !link.includes('carecell.app')) {
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
+
+                const patientId = match[1];
+                
+                // Show loading state (optional: disable button and change text)
+                fetchButton.textContent = 'Loading...';
+                fetchButton.disabled = true;
+
+                try {
+                    const data = await simulateFetch(patientId);
+                    
+                    // Populate UI
+                    document.getElementById('patientName').textContent = data.name;
+                    document.getElementById('lastUpdated').textContent = data.lastUpdated;
+                    document.getElementById('scdStatus').textContent = data.status;
+                    document.getElementById('patientAge').textContent = data.age;
+                    document.getElementById('bmtEligibility').textContent = data.bmt;
+
+                    renderTimeline(data.timeline);
+
+                    // Show success state
+                    initialState.classList.add('hidden');
+                    reportDisplay.classList.remove('hidden');
+                    demoPatientId.textContent = patientId;
+                    demoMessage.classList.remove('hidden');
+
+                } catch (error) {
+                    console.error("Fetch Error:", error);
+                    errorMessage.textContent = `Error: ${error.message}`;
+                    errorMessage.classList.remove('hidden');
+                    
+                    initialState.classList.remove('hidden');
+                    reportDisplay.classList.add('hidden');
+                    demoMessage.classList.add('hidden');
+
+                } finally {
+                    // Reset button state
+                    fetchButton.textContent = 'Fetch Report';
+                    fetchButton.disabled = false;
+                }
+            });
+
+            // Set initial demo link for ease of use
+            linkInput.value = 'https://carecell.app/report/487391-SCD-SS';
+        });
+    </script>
+
+</body>
+</html>
